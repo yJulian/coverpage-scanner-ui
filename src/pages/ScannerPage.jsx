@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { X, Camera as CameraIcon, Image as ImageIcon, Loader2 } from 'lucide-react';
 import CornerEditor from './CornerEditor';
 import { detectDocumentCorners, applyPerspectiveTransform, isReady as isCvReady } from '../utils/cvUtils';
+import { uploadScan, getWebSocketUrl } from '../utils/api';
 
 const STATE = {
   CAMERA: 'CAMERA',
@@ -12,13 +13,33 @@ const STATE = {
 
 export default function ScannerPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const videoRef = useRef(null);
+  const wsRef = useRef(null);
+  
+  const roomCode = location.state?.roomCode;
   
   const [currentState, setCurrentState] = useState(STATE.CAMERA);
   const [snapshotUrl, setSnapshotUrl] = useState(null);
   const [detectedPoints, setDetectedPoints] = useState(null);
   const [resultUrl, setResultUrl] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  useEffect(() => {
+    if (roomCode && !wsRef.current) {
+      const ws = new WebSocket(getWebSocketUrl(roomCode));
+      ws.onopen = () => console.log('Joined room:', roomCode);
+      ws.onmessage = (e) => console.log('WS msg:', e.data);
+      ws.onclose = () => console.log('WS closed');
+      wsRef.current = ws;
+    }
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+  }, [roomCode]);
 
   // Stop camera when unmounting or changing state from CAMERA
   const stopCamera = () => {
@@ -194,6 +215,32 @@ export default function ScannerPage() {
     </div>
   );
 
+  const handleUploadScan = async () => {
+    setIsProcessing(true);
+    try {
+      const response = await fetch(resultUrl);
+      const blob = await response.blob();
+      const result = await uploadScan(blob);
+      
+      let msg = "Erfolgreich gespeichert!\n\n";
+      if (result.status === 'success') {
+        msg += `Name: ${result.data.first_name} ${result.data.last_name}\nMatrikelnummer: ${result.data.matriculation_number}`;
+      } else if (result.status === 'partial') {
+        const info = result.data.info || {};
+        msg += `Info:\nVorname: ${info.first_name || '-'}\nNachname: ${info.last_name || '-'}\nMatrikelnummer: ${info.matriculation_number || '-'}\n\nFehlend: ${result.data.missing ? result.data.missing.join(', ') : ''}`;
+      } else {
+        msg += "Dokument verarbeitet, aber Format unbekannt.";
+      }
+      alert(msg);
+      navigate('/');
+    } catch (e) {
+      console.error(e);
+      alert("Fehler beim Hochladen des Scans.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const renderResultState = () => (
     <div className="animate-in" style={{ flex: 1, display: 'flex', flexDirection: 'column', margin: '-1.5rem', background: '#000' }}>
       <div style={{ flex: 1, padding: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -204,8 +251,10 @@ export default function ScannerPage() {
         />
       </div>
       <div style={{ padding: '1.5rem', background: 'rgba(0,0,0,0.8)', display: 'flex', gap: '1rem' }}>
-        <button className="btn btn-glass" onClick={handleRetake} style={{ flex: 1 }}>Wiederholen</button>
-        <button className="btn btn-primary" onClick={() => navigate('/')} style={{ flex: 2 }}>Fertig Speichern</button>
+        <button className="btn btn-glass" onClick={handleRetake} disabled={isProcessing} style={{ flex: 1 }}>Wiederholen</button>
+        <button className="btn btn-primary" onClick={handleUploadScan} disabled={isProcessing} style={{ flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {isProcessing ? <Loader2 size={24} className="animate-spin" /> : 'Fertig Speichern'}
+        </button>
       </div>
     </div>
   );

@@ -4,19 +4,19 @@ import { ArrowRight } from 'lucide-react';
 
 export default function JoinRoom() {
   const navigate = useNavigate();
-  const [pin, setPin] = useState(['', '', '', '']);
-  const inputRefs = [useRef(), useRef(), useRef(), useRef()];
+  const [pin, setPin] = useState(['', '', '', '', '', '']);
+  const inputRefs = [useRef(), useRef(), useRef(), useRef(), useRef(), useRef()];
 
   const handleChange = (index, value) => {
     if (value.length > 1) value = value[0];
-    if (!/^\d*$/.test(value)) return;
+    if (!/^[a-zA-Z0-9]*$/.test(value)) return;
     
     const newPin = [...pin];
-    newPin[index] = value;
+    newPin[index] = value.toUpperCase();
     setPin(newPin);
 
     // Auto-focus next input
-    if (value && index < 3) {
+    if (value && index < 5) {
       inputRefs[index + 1].current.focus();
     }
   };
@@ -31,7 +31,8 @@ export default function JoinRoom() {
 
   const handleJoin = () => {
     if (pin.every(p => p !== '')) {
-      navigate('/scanner');
+      const roomCode = pin.join('');
+      navigate('/scanner', { state: { roomCode, isOwner: false } });
     }
   };
 
@@ -41,7 +42,7 @@ export default function JoinRoom() {
     <div className="pin-view animate-in">
       <div className="pin-header delay-1">
         <h2 className="title-gradient">Raum Code</h2>
-        <p>Bitte gib den 4-stelligen PIN ein, der auf dem anderen Gerät angezeigt wird.</p>
+        <p>Bitte gib den 6-stelligen Code ein, der auf dem anderen Gerät angezeigt wird.</p>
       </div>
 
       <div className="pin-inputs delay-2">
@@ -50,8 +51,7 @@ export default function JoinRoom() {
             key={index}
             ref={inputRefs[index]}
             type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
+            inputMode="text"
             maxLength={1}
             value={digit}
             onChange={(e) => handleChange(index, e.target.value)}
